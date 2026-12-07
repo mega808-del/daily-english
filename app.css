@@ -65,6 +65,7 @@ body{
   background-repeat:no-repeat;
   -webkit-font-smoothing:antialiased;
   line-height:1.5;
+  word-break:keep-all;
 }
 button{ font-family:inherit; font-size:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 button:disabled{ cursor:default; }
@@ -223,7 +224,7 @@ input,select{ font-family:inherit; }
 }
 .group.done .g-num{ background:var(--ok-soft); color:var(--ok); }
 .g-main{ min-width:0; display:flex; flex-direction:column; gap:2px; }
-.g-title{ font-size:16px; font-weight:800; letter-spacing:-.02em; line-height:1.3; }
+.g-title{ font-size:16px; font-weight:800; letter-spacing:-.02em; line-height:1.32; }
 .g-sub{ font-size:13px; font-weight:700; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .g-meta{ display:flex; align-items:center; gap:8px; }
 .g-count{ font-size:13px; font-weight:800; color:var(--muted); font-variant-numeric:tabular-nums; }
@@ -338,6 +339,7 @@ input,select{ font-family:inherit; }
 }
 .sent-star[aria-pressed="true"]{ color:var(--star); background:var(--star-soft); }
 .sent-en{
+  overflow-wrap:break-word;
   margin:0 0 6px; font-size:19.5px; line-height:1.36; font-weight:800; letter-spacing:-.022em;
   text-wrap:pretty;
 }
