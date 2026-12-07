@@ -954,7 +954,7 @@
       '<section class="card set-card">' +
         '<h2>앱 정보</h2>' +
         '<div class="kv"><span>문장</span><b>일상 회화 2,000 + 패턴 1,000</b></div>' +
-        '<div class="kv"><span>버전</span><b>1.1.0</b></div>' +
+        '<div class="kv"><span>버전</span><b>1.2.0</b></div>' +
         '<div class="kv"><span>동작 방식</span><b>오프라인 · 기기 저장</b></div>' +
         '<p class="desc" style="margin-top:12px">발음 가이드는 한국어로 읽는 방식을 적은 참고 표기예요. 실제 원어민 발음은 🔊 듣기로 확인해 보세요.</p>' +
         '<p class="desc">홈 화면에 추가하면 주소창 없이 앱처럼 열려요. Android Chrome은 ⋮ → 앱 설치, iPhone Safari는 공유 → 홈 화면에 추가를 눌러 주세요.</p>' +

@@ -1,5 +1,5 @@
 /* 매일영어 서비스 워커: 오프라인 실행 + 홈 화면 설치 */
-var CACHE = 'daily-english-v2';
+var CACHE = 'daily-english-v3';
 var ASSETS = [
   './',
   './index.html',
