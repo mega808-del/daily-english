@@ -1,0 +1,20 @@
+{
+  "name": "매일영어 · 3,000문장",
+  "short_name": "매일영어",
+  "description": "매일 10문장씩, 일상 회화 2,000문장과 만능 패턴 1,000문장을 듣고 익히는 오프라인 영어 학습 앱",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#F4F1E9",
+  "theme_color": "#2543C9",
+  "categories": ["education", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

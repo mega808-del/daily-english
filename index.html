@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko" class="lock-on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F4F1E9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1220" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<title>매일영어 · 3,000문장</title>
+<meta name="description" content="매일 10문장씩, 일상 회화 2,000문장과 만능 패턴 1,000문장을 듣고 익히는 오프라인 영어 학습 앱">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="매일영어">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="app.css">
+<script>
+  /* 첫 화면 깜빡임 방지: 잠금이 필요한지 미리 판단 */
+  (function () {
+    try {
+      var pin = JSON.parse(localStorage.getItem('dailyenglish.pin.v1') || 'null');
+      var unlocked = localStorage.getItem('dailyenglish.unlocked.v1');
+      var need = !pin || !pin.hash ? true : (pin.enabled !== false && unlocked !== '1');
+      document.documentElement.className = need ? 'lock-on' : 'lock-off';
+    } catch (e) {
+      document.documentElement.className = 'lock-on';
+    }
+  })();
+</script>
+</head>
+<body>
+
+<!-- 잠금 화면 -->
+<div id="lockScreen" class="lock" hidden>
+  <div class="lock-mark">A</div>
+  <h1>매일영어</h1>
+  <p class="sub">4자리 비밀번호를 입력해 주세요</p>
+  <div class="dots" id="lockDots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <p class="err" id="lockErr" role="status"></p>
+  <div class="keypad" id="keypad">
+    <button type="button" data-key="1">1</button>
+    <button type="button" data-key="2">2</button>
+    <button type="button" data-key="3">3</button>
+    <button type="button" data-key="4">4</button>
+    <button type="button" data-key="5">5</button>
+    <button type="button" data-key="6">6</button>
+    <button type="button" data-key="7">7</button>
+    <button type="button" data-key="8">8</button>
+    <button type="button" data-key="9">9</button>
+    <button type="button" class="fn" data-key="clear">지우기</button>
+    <button type="button" data-key="0">0</button>
+    <button type="button" class="fn" data-key="back" aria-label="한 자리 지우기">⌫</button>
+  </div>
+  <p class="lock-hint" id="lockHint">처음 비밀번호는 <b>0101</b>입니다.<br>설정에서 바꿀 수 있어요.</p>
+</div>
+
+<!-- 본문 -->
+<div id="app" class="app" hidden>
+  <div id="view"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="modalHost"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
