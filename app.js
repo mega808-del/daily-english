@@ -269,6 +269,12 @@
     return n;
   }
   function pct(a, b) { return b ? Math.round((a / b) * 100) : 0; }
+  function pctLabel(a, b) {
+    if (!b || !a) return '0';
+    var v = (a / b) * 100;
+    if (v < 10) return String(Math.round(v * 10) / 10);
+    return String(Math.round(v));
+  }
 
   function nextStage(st) {
     var g = groupOf(st);
@@ -412,6 +418,7 @@
     var g = st ? groupOf(st) : null;
     var overall = doneTotal();
     var p = pct(overall, TOTAL);
+    var pl = pctLabel(overall, TOTAL);
     var stars = starTotal();
 
     var resumeTitle = t.mode === 'start' ? '첫 문장부터 시작해 볼까요?' :
@@ -474,8 +481,8 @@
         '<div class="resume-title">' + esc(resumeTitle) + '</div>' +
         '<div class="resume-sub">' + esc(resumeSub) + '</div>' +
         '<button type="button" class="resume-btn" id="resumeBtn" data-stage="' + esc(st ? st.id : '') + '">' + resumeBtn + '</button>' +
-        '<div class="bar"><span style="width:' + p + '%"></span></div>' +
-        '<div class="resume-meta"><span>전체 진행률</span><span><b>' + overall.toLocaleString() + '</b> / ' + TOTAL.toLocaleString() + ' (' + p + '%)</span></div>' +
+        '<div class="bar"><span style="width:' + (overall ? Math.max(p, 1) : 0) + '%"></span></div>' +
+        '<div class="resume-meta"><span>전체 진행률</span><span><b>' + overall.toLocaleString() + '</b> / ' + TOTAL.toLocaleString() + ' (' + pl + '%)</span></div>' +
       '</section>' +
 
       '<div class="tabs" role="tablist">' + tabs + '</div>' +
@@ -782,11 +789,11 @@
           '<h2 id="pinModalTitle">비밀번호 변경</h2>' +
           '<p>숫자 4자리로 정해 주세요.</p>' +
           '<label for="pinCur">현재 비밀번호</label>' +
-          '<input id="pinCur" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••">' +
+          '<input id="pinCur" type="password" inputmode="numeric" maxlength="4" autocomplete="off" >' +
           '<label for="pinNew">새 비밀번호</label>' +
-          '<input id="pinNew" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••">' +
+          '<input id="pinNew" type="password" inputmode="numeric" maxlength="4" autocomplete="off" >' +
           '<label for="pinConfirm">새 비밀번호 확인</label>' +
-          '<input id="pinConfirm" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••">' +
+          '<input id="pinConfirm" type="password" inputmode="numeric" maxlength="4" autocomplete="off" >' +
           '<p class="err" id="pinErr" role="status"></p>' +
           '<div class="modal-actions">' +
             '<button type="button" class="btn" data-act="pinCancel">취소</button>' +
@@ -882,6 +889,7 @@
     lockBuf = '';
     updateDots();
     if (lockErr) lockErr.textContent = '';
+    setLockHint();
   }
   function hideLock() {
     document.documentElement.className = 'lock-off';
