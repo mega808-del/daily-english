@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="매일영어">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#1C2E8C"/>
+      <stop offset="0.55" stop-color="#2C4AD6"/>
+      <stop offset="1" stop-color="#5D7AFF"/>
+    </linearGradient>
+    <radialGradient id="h" cx="0.25" cy="0.05" r="0.8">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="118" fill="url(#g)"/>
+  <rect width="512" height="512" rx="118" fill="url(#h)"/>
+  <path d="M145 116h222a41 41 0 0 1 41 41v122a41 41 0 0 1-41 41H223l-56 42v-42h-22a41 41 0 0 1-41-41V157a41 41 0 0 1 41-41z" fill="#ffffff"/>
+  <path d="M 0 -50 L -42 50 M 0 -50 L 42 50 M -24 15 L 24 15" transform="translate(256 196)" fill="none" stroke="#2543C9" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
