@@ -134,9 +134,20 @@
 
   /* ============================================================
      4. 음성 재생
+     ------------------------------------------------------------
+     안드로이드 크롬에서도 끝까지 들리도록 정리한 방식.
+     · 첫 발화는 클릭 이벤트 안에서 곧바로 speak() 한다 (사용자 제스처 유지).
+     · 문장 사이에서는 cancel() 을 부르지 않는다 (다음 발화가 묻히는 원인).
+     · 발화 객체를 전역에 붙들어 둔다 (GC 로 onend 가 사라지는 문제 방지).
+     · onstart·끝 감시 타이머, 멈춤 상태면 resume(), 오류 시 한 번 다시 시도.
      ============================================================ */
   var synth = window.speechSynthesis || null;
   var voices = [];
+  var SETTLE_MS = 120;        /* cancel() → speak() 사이 여유 */
+  var START_WAIT_MS = 2500;   /* onstart 가 이 시간 안에 안 오면 다시 시도 */
+  var END_GUARD_MS = 2000;    /* onend 가 안 올 때 다시 확인하는 간격 */
+  var KEEPALIVE_MS = 5000;    /* 재생 중 멈춤 상태를 풀어 주는 주기 */
+
   function refreshVoices() {
     if (!synth || typeof synth.getVoices !== 'function') return;
     try { voices = synth.getVoices() || []; } catch (e) { voices = []; }
@@ -145,30 +156,82 @@
   if (synth) {
     if (typeof synth.addEventListener === 'function') synth.addEventListener('voiceschanged', refreshVoices);
     else synth.onvoiceschanged = refreshVoices;
+    setTimeout(refreshVoices, 700);
+  }
+
+  var voiceCache = null;
+  function voiceList() {
+    if (!synth) return [];
+    try {
+      if (typeof synth.getVoices === 'function') {
+        var l = synth.getVoices();
+        if (l && l.length) { voices = l; return l; }
+      }
+    } catch (e) {}
+    return voices || [];
   }
   function pickVoice() {
-    if (!synth) return null;
-    var list = voices.length ? voices : (synth.getVoices ? synth.getVoices() : []);
-    if (!list || !list.length) return null;
-    var en = list.filter(function (v) { return /^en(-|_)/i.test(v.lang || ''); });
+    var list = voiceList();
+    if (!list.length) return null;
+    if (voiceCache) {
+      for (var j = 0; j < list.length; j++) {
+        if (list[j] === voiceCache ||
+            (list[j].name === voiceCache.name && list[j].lang === voiceCache.lang)) return voiceCache;
+      }
+      voiceCache = null;
+    }
+    var en = [];
+    for (var i = 0; i < list.length; i++) if (/^en([-_]|$)/i.test(list[i].lang || '')) en.push(list[i]);
     if (!en.length) return null;
+    /* 기기 내장 음성(localService)을 우선한다. 안드로이드에서 네트워크 음성은 조용히 실패하기도 한다. */
     function score(v) {
-      var s = 0, lang = (v.lang || '').toLowerCase(), name = (v.name || '').toLowerCase();
+      var s = 0, lang = String(v.lang || '').toLowerCase(), name = String(v.name || '').toLowerCase();
       if (lang.indexOf('en-us') === 0) s += 40;
-      else if (lang.indexOf('en-gb') === 0) s += 20;
-      if (name.indexOf('google us english') >= 0) s += 30;
-      if (name.indexOf('samantha') >= 0) s += 26;
-      if (name.indexOf('google') >= 0) s += 12;
-      if (name.indexOf('female') >= 0) s += 6;
-      if (v.localService) s += 4;
+      else if (lang.indexOf('en-gb') === 0) s += 24;
+      if (v.localService) s += 30; else s -= 15;
+      if (name.indexOf('google us english') >= 0) s += 18;
+      if (name.indexOf('samsung') >= 0) s += 8;
+      if (name.indexOf('google') >= 0) s += 4;
+      if (name.indexOf('female') >= 0) s += 2;
       return s;
     }
-    return en.sort(function (a, b) { return score(b) - score(a); })[0];
+    en.sort(function (a, b) { return score(b) - score(a); });
+    voiceCache = en[0];
+    return voiceCache;
   }
 
-  var player = { on: false, token: 0, utt: null, busy: false };
+  var player = { on: false, token: 0, utt: null, busy: false, blocked: 0 };
 
   function speechAvailable() { return !!synth && typeof SpeechSynthesisUtterance === 'function'; }
+  function synthBusy() {
+    try { return !!(synth && (synth.speaking || synth.pending)); } catch (e) { return false; }
+  }
+  function cancelSpeech() {
+    if (!synth) return;
+    try { synth.cancel(); } catch (e) {}
+    /* pause 상태에서 cancel 하면 paused 가 계속 true 로 남는다 */
+    try { if (synth.paused) synth.resume(); } catch (e) {}
+  }
+  function playBtn() { return $('#reviewPlay') || $('#playAll'); }
+  function setPlayLabel(playing) {
+    var b = playBtn();
+    if (!b) return;
+    var review = b.id === 'reviewPlay';
+    b.textContent = playing ? '⏸ 재생 중…' : (review ? '▶ 복습 전체 듣기' : '▶ 단계 전체 듣기');
+    b.setAttribute('aria-pressed', playing ? 'true' : 'false');
+  }
+  function clearPlaying() { $$('.sent.playing').forEach(function (el) { el.classList.remove('playing'); }); }
+
+  function blockNotice() {
+    player.on = false;
+    player.token++;
+    player.busy = false;
+    player.blocked = 0;
+    cancelSpeech();
+    clearPlaying();
+    setPlayLabel(false);
+    toast('브라우저가 음성을 막았어요. 화면을 한 번 누른 뒤 ▶ 를 다시 눌러 주세요.');
+  }
 
   function stopPlayback(silent) {
     player.on = false;
@@ -177,32 +240,141 @@
       try { player.utt.onend = null; player.utt.onerror = null; } catch (e) {}
       player.utt = null;
     }
-    if (synth) { try { synth.cancel(); } catch (e) {} }
-    $$('.sent.playing').forEach(function (el) { el.classList.remove('playing'); });
-    var play = $('#playAll');
-    if (play) play.textContent = '▶ 단계 전체 듣기';
-    if (!silent) player.busy = false;
+    cancelSpeech();
+    clearPlaying();
+    setPlayLabel(false);
+    if (!silent) { player.busy = false; player.blocked = 0; }
   }
 
-  function speakAsync(text) {
+  function speakAsync(text, token) {
     return new Promise(function (resolve) {
-      if (!synth) return resolve(false);
-      var token = player.token;
-      try { synth.cancel(); } catch (e) {}
-      /* Android Chrome: cancel() 직후 바로 speak() 하면 무시되는 경우가 있어 80ms 뒤에 재생 */
-      setTimeout(function () {
-        if (!player.on || player.token !== token) return resolve(false);
-        var u = new SpeechSynthesisUtterance(text);
-        u.lang = 'en-US';
+      if (!synth) { resolve(false); return; }
+
+      var utt = null, settled = false, started = false, retries = 0, guard = 0;
+      var idleWaits = 0, timer = null, keepalive = null;
+      var body = String(text || '');
+      var words = body.split(/\s+/).filter(Boolean).length;
+      var rate = Math.max(0.1, progress.rate || 0.8);
+      var estimate = Math.max(2600, Math.round((words / 2.2) * (1000 / rate)) + 2000);
+
+      function clearTimer() { if (timer) { clearTimeout(timer); timer = null; } }
+      function stopKeep() { if (keepalive) { clearInterval(keepalive); keepalive = null; } }
+      function stale() { return !player.on || player.token !== token; }
+
+      function finish(ok) {
+        if (settled) return;
+        settled = true;
+        clearTimer();
+        stopKeep();
+        if (utt && player.utt === utt) player.utt = null;
+        utt = null;
+        if (!stale()) {
+          if (ok) player.blocked = 0;
+          else if (!started) {
+            player.blocked++;
+            if (player.blocked >= 3) blockNotice();
+          }
+        }
+        resolve(!!ok && !stale());
+      }
+
+      function startKeep() {
+        stopKeep();
+        keepalive = setInterval(function () {
+          if (settled || stale()) { stopKeep(); return; }
+          try { if (synth.paused) synth.resume(); } catch (e) {}
+        }, KEEPALIVE_MS);
+      }
+
+      function armStart() {
+        timer = null;
+        if (settled) return;
+        if (stale()) return finish(false);
+        if (started) return;
+        if (retries < 1) { retry(); return; }
+        if (synthBusy()) { timer = setTimeout(armStart, 3000); return; }
+        finish(false);
+      }
+
+      function armEnd() {
+        clearTimer();
+        timer = setTimeout(checkEnd, Math.max(2600, estimate));
+      }
+
+      function checkEnd() {
+        timer = null;
+        if (settled) return;
+        if (stale()) return finish(false);
+        /* onend 가 오지 않았는데 엔진이 계속 말하는 중이면 조금 더 기다린다 */
+        if (synthBusy() && guard < 3) { guard++; timer = setTimeout(checkEnd, END_GUARD_MS); return; }
+        if (synthBusy()) { try { synth.cancel(); } catch (e) {} }
+        finish(started);
+      }
+
+      function retry() {
+        if (settled) return;
+        if (stale()) return finish(false);
+        clearTimer();
+        stopKeep();
+        if (retries >= 1) return finish(false);
+        retries++;
+        if (utt && player.utt === utt) player.utt = null;
+        utt = null;
+        /* 아직 살아 있는 발화만 취소한다 (이미 끝난 발화를 또 취소하면 interrupted 가 한 번 더 온다) */
+        if (synthBusy()) cancelSpeech();
+        timer = setTimeout(launch, SETTLE_MS);
+      }
+
+      function launch() {
+        timer = null;
+        if (settled) return;
+        if (stale()) return finish(false);
+        /* 앞 발화가 아직 살아 있으면 speak() 가 묻히므로 상태가 빌 때까지 기다린다 */
+        if (synthBusy()) {
+          if (idleWaits++ >= 20) {
+            idleWaits = 0;
+            cancelSpeech();
+            timer = setTimeout(launch, SETTLE_MS);
+            return;
+          }
+          timer = setTimeout(launch, 60);
+          return;
+        }
+        idleWaits = 0;
+
+        utt = new SpeechSynthesisUtterance(body);
         var v = pickVoice();
-        if (v) u.voice = v;
-        u.rate = progress.rate || 0.8;
-        u.pitch = 1;
-        u.onend = function () { player.utt = null; resolve(true); };
-        u.onerror = function () { player.utt = null; resolve(false); };
-        player.utt = u; /* GC 방지: 참조 유지 */
-        try { synth.speak(u); } catch (e) { player.utt = null; resolve(false); }
-      }, 80);
+        if (v) { utt.voice = v; utt.lang = v.lang || 'en-US'; }
+        else { utt.lang = 'en-US'; }
+        utt.rate = rate;
+        utt.pitch = 1;
+        utt.volume = 1;
+        player.utt = utt;          /* GC 방지: 참조 유지 */
+        utt.onstart = function () {
+          started = true;
+          player.blocked = 0;
+          guard = 0;
+          armEnd();
+          startKeep();
+        };
+        utt.onend = function () {
+          if (stale()) return finish(false);
+          finish(true);
+        };
+        utt.onerror = function (evt) {
+          var err = (evt && evt.error) || '';
+          if (stale()) return finish(false);
+          if (err === 'not-allowed' || err === 'audio-busy') { blockNotice(); finish(false); return; }
+          retry();
+        };
+        clearTimer();
+        timer = setTimeout(armStart, START_WAIT_MS);
+        try { synth.speak(utt); } catch (e) { retry(); }
+      }
+
+      try { if (synth.paused) synth.resume(); } catch (e) {}
+      if (synthBusy()) timer = setTimeout(launch, SETTLE_MS);
+      else launch();               /* 클릭 안에서 곧바로 재생 (제스처 유지) */
     });
   }
 
@@ -211,37 +383,49 @@
   function playList(items, startId) {
     if (!speechAvailable()) { toast('이 브라우저에서는 음성 재생을 지원하지 않아요.'); return; }
     if (!items || !items.length) { toast('재생할 문장이 없어요.'); return; }
+
     stopPlayback(true);
     player.on = true;
+    player.blocked = 0;
     var token = ++player.token;
     player.busy = true;
     var start = 0;
     if (startId) {
       for (var i = 0; i < items.length; i++) if (items[i].id === startId) { start = i; break; }
     }
-    var btn = $('#playAll');
-    if (btn) btn.textContent = '⏸ 재생 중…';
+    setPlayLabel(true);
+
     (async function () {
       for (var i = start; i < items.length; i++) {
         if (!player.on || player.token !== token) break;
         var it = items[i];
         var card = view.querySelector('.sent[data-id="' + it.id + '"]');
-        $$('.sent.playing').forEach(function (el) { el.classList.remove('playing'); });
+        clearPlaying();
         if (card) {
           card.classList.add('playing');
           if (card.scrollIntoView) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         }
-        await speakAsync(it.en);
-        await sleep(140);
+        var ok = await speakAsync(it.en, token);
+        if (!ok && (!player.on || player.token !== token)) break;  /* 멈춤·차단이면 중단, 한 문장 실패는 건넌다 */
+        await sleep(160);
       }
       if (player.token === token) {
         player.on = false;
         player.busy = false;
-        $$('.sent.playing').forEach(function (el) { el.classList.remove('playing'); });
-        var b = $('#playAll');
-        if (b) b.textContent = '▶ 단계 전체 듣기';
+        clearPlaying();
+        setPlayLabel(false);
       }
     })();
+  }
+
+  /* 지금 화면(단계)에서 재생할 문장 목록 */
+  function stagePlayItems() {
+    var r = route();
+    if (!r || !r.seg || r.seg[0] !== 'stage') return [];
+    var st = STAGES[r.seg[1]];
+    if (!st) return [];
+    if (!ui.starOnly) return st.items;
+    return st.items.filter(function (it) { return progress.star[it.id]; });
   }
 
   /* ============================================================
@@ -559,7 +743,7 @@
 
       '<section class="card controls">' +
         '<div class="main-row">' +
-          '<button type="button" class="btn primary" id="playAll">▶ 단계 전체 듣기</button>' +
+          '<button type="button" class="btn primary" id="playAll" data-act="playAll">▶ 단계 전체 듣기</button>' +
           '<button type="button" class="btn" id="stopAll" data-act="stop">⏹ 멈춤</button>' +
         '</div>' +
         '<div class="ctrl-row">' +
@@ -770,7 +954,7 @@
       '<section class="card set-card">' +
         '<h2>앱 정보</h2>' +
         '<div class="kv"><span>문장</span><b>일상 회화 2,000 + 패턴 1,000</b></div>' +
-        '<div class="kv"><span>버전</span><b>1.0.0</b></div>' +
+        '<div class="kv"><span>버전</span><b>1.1.0</b></div>' +
         '<div class="kv"><span>동작 방식</span><b>오프라인 · 기기 저장</b></div>' +
         '<p class="desc" style="margin-top:12px">발음 가이드는 한국어로 읽는 방식을 적은 참고 표기예요. 실제 원어민 발음은 🔊 듣기로 확인해 보세요.</p>' +
         '<p class="desc">홈 화면에 추가하면 주소창 없이 앱처럼 열려요. Android Chrome은 ⋮ → 앱 설치, iPhone Safari는 공유 → 홈 화면에 추가를 눌러 주세요.</p>' +
@@ -1013,6 +1197,13 @@
         return;
       }
       if (act === 'speak' && it) { playList([it]); return; }
+      if (act === 'playAll') {
+        if (player.on) { stopPlayback(); return; }        /* 재생 중에 다시 누르면 멈춤 */
+        var stageItems = stagePlayItems();
+        if (!stageItems.length) { toast('이 단계에 복습 표시한 문장이 없어요.'); return; }
+        playList(stageItems);
+        return;
+      }
       if (act === 'back') {
         if (history.length > 1) history.back(); else go('#/');
         return;
@@ -1042,6 +1233,7 @@
         return;
       }
       if (act === 'playReview') {
+        if (player.on) { stopPlayback(); return; }
         playList(ITEMS.filter(function (x) { return progress.star[x.id]; }));
         return;
       }
@@ -1170,9 +1362,13 @@
     if (a === 'pinSave') savePinChange();
   });
 
+  /* 화면이 꺼지거나 앱을 잠깐 벗어나도 듣기는 이어진다.
+     페이지를 실제로 떠날 때(pagehide)만 멈춘다. */
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) stopPlayback();
+    if (!document.hidden && player.on) { try { if (synth && synth.paused) synth.resume(); } catch (e) {} }
   });
+  window.addEventListener('pagehide', function () { stopPlayback(); });
+  window.addEventListener('hashchange', function () { if (player.on) stopPlayback(); });
 
   window.addEventListener('hashchange', onRoute);
 
